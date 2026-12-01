@@ -1,0 +1,12 @@
+{
+  "food-delivery-pipeline": {
+    "builds": [
+      {"number": 482, "result": "FAILURE", "timestamp": "2026-12-01T14:40:00Z", "changes": ["a3f9c2 ravi: lower order-service memory limit 1Gi -> 128Mi"]},
+      {"number": 481, "result": "SUCCESS", "timestamp": "2026-12-01T11:05:00Z", "changes": ["77be10 asha: add payment retry"]}
+    ],
+    "console": {
+      "482": "Started by GitHub push\n[Pipeline] sh\n+ kubectl apply -f k8s/order-service.yaml\ndeployment.apps/order-service configured\n+ kubectl rollout status deployment/order-service --timeout=120s\nWaiting for deployment \"order-service\" rollout to finish: 0 of 1 updated replicas are available...\nerror: timed out waiting for the condition\nFinished: FAILURE\n",
+      "481": "+ kubectl rollout status deployment/order-service\ndeployment \"order-service\" successfully rolled out\nFinished: SUCCESS\n"
+    }
+  }
+}
