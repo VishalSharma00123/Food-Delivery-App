@@ -30,3 +30,4 @@ build/
 
 ### VS Code ###
 .vscode/
+k8s/dashboard-token.txt

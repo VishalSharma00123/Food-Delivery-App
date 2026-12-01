@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: auth-service
-          image: food-delivery-backend-auth-service:latest
+          image: food-delivery/auth-service:local
           imagePullPolicy: IfNotPresent
           envFrom:
             - configMapRef:
@@ -32,6 +32,11 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: mysql-root-password
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: jwt-secret
           ports:
             - containerPort: 8081
 ---

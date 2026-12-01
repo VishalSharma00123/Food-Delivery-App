@@ -19,7 +19,7 @@ spec:
           env:
             # Tell Next.js where the API Gateway is (in a cluster or via nodeport locally)
             - name: NEXT_PUBLIC_API_URL
-              value: "http://localhost:30080"
+              value: "http://localhost:8080"
           ports:
             - containerPort: 3000
 ---
