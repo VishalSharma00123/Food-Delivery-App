@@ -14,12 +14,24 @@ pipeline {
         // build straight into minikube's Docker daemon so no registry is needed
         sh '''
           eval $(minikube docker-env)
+          pids=""; names=""
+          build() {  # name, dockerfile, context
+            docker build -q -t food-delivery/$1:$TAG -f "$2" "$3" & pids="$pids $!"; names="$names $1"
+          }
           for s in $BACKEND; do
             dir=$s; [ "$s" = "restaurant-service" ] && dir=restaurent-service   # folder is misspelled
-            docker build -q -t food-delivery/$s:$TAG -f food-delivery-backend/$dir/Dockerfile food-delivery-backend &
+            case $s in
+              # these two Dockerfiles expect their own folder as build context
+              api-gateway|auth-service) build $s food-delivery-backend/$dir/Dockerfile food-delivery-backend/$dir ;;
+              # the rest need food-delivery-backend/ (they copy common-rbac)
+              *) build $s food-delivery-backend/$dir/Dockerfile food-delivery-backend ;;
+            esac
           done
-          docker build -q -t food-delivery/frontend:$TAG food-delivery-frontend &
-          wait
+          build frontend food-delivery-frontend/Dockerfile food-delivery-frontend
+          # plain `wait` ignores failures; wait on each PID so any failed build fails the stage
+          fail=0; set -- $names
+          for p in $pids; do wait $p || { echo "IMAGE BUILD FAILED: $1"; fail=1; }; shift; done
+          exit $fail
         '''
       }
     }
