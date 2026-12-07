@@ -4,9 +4,13 @@ import os
 import re
 from pathlib import Path
 
+from dotenv import load_dotenv
 from rank_bm25 import BM25Okapi
 
-RUNBOOKS = Path(__file__).parent.parent / "runbooks"
+ROOT = Path(__file__).parent.parent
+load_dotenv(ROOT / ".env", override=False)
+
+RUNBOOKS = ROOT / "runbooks"
 _tok = lambda s: re.findall(r"[a-z0-9]+", s.lower())
 
 
@@ -15,10 +19,14 @@ class RunbookStore:
         self.docs = [(p.name, p.read_text()) for p in sorted(root.glob("*.md"))]
         self.bm25 = BM25Okapi([_tok(t) for _, t in self.docs])
         self.vs = None
-        if use_vectors if use_vectors is not None else bool(os.getenv("NVIDIA_API_KEY")):
+        api_key = os.getenv("NVIDIA_API_KEY", "").strip()
+        if use_vectors if use_vectors is not None else bool(api_key):
             from langchain_core.vectorstores import InMemoryVectorStore
             from langchain_nvidia_ai_endpoints import NVIDIAEmbeddings
-            emb = NVIDIAEmbeddings(model=os.getenv("EMBED_MODEL", "nvidia/nv-embedqa-e5-v5"))
+            emb = NVIDIAEmbeddings(
+                model=os.getenv("EMBED_MODEL", "nvidia/nv-embedqa-e5-v5"),
+                api_key=api_key or None,
+            )
             self.vs = InMemoryVectorStore.from_texts([t for _, t in self.docs], emb,
                                                      metadatas=[{"source": n} for n, _ in self.docs])
 
