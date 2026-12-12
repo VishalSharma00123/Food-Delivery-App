@@ -30,6 +30,7 @@ def rollback_deployment(deployment: str) -> str:
     _check(deployment)
     return _run("rollout", "undo", f"deployment/{deployment}")
 
+# kubectl rollout undo deployment/<name>
 
 def restart_deployment(deployment: str) -> str:
     _check(deployment)
