@@ -41,5 +41,5 @@ def make_llm():
     )
 
 
-async def make_graph(notify=print):
+async def  make_graph(notify=print):
     return build_graph(await load_tools(), make_llm(), notify=notify)
