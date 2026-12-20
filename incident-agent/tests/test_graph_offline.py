@@ -5,6 +5,7 @@ from langgraph.types import Command
 
 from agent import actions
 from agent.graph import build_graph, _unhealthy
+from agent.rag import RunbookStore
 from agent.schemas import Classification, Critique, Diagnosis, Proposal
 
 
@@ -42,7 +43,7 @@ def graph(proposal, calls, **kw):
     actions.rollback_deployment = lambda d: calls.append(("rollback", d)) or "ok"
     actions.verify_deployment = lambda d: {"ok": True}
     sent = []
-    return build_graph(TOOLS, FakeLLM(proposal, **kw), notify=sent.append), sent
+    return build_graph(TOOLS, FakeLLM(proposal, **kw), store=RunbookStore(use_vectors=False), notify=sent.append), sent
 
 
 def P(action, target="order-service"):

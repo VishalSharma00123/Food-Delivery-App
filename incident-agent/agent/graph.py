@@ -17,6 +17,15 @@ from agent.rag import RunbookStore
 from agent.schemas import Classification, Critique, Diagnosis, IncidentState, Proposal
 
 MAX_INVESTIGATIONS = 2
+
+
+def structured(llm, model):
+    """Typed LLM output via tool calling. ChatNVIDIA's default `with_structured_output` sends `guided_json`,
+    which newer NIM models reject (400), so bind the schema as a tool and parse the tool call instead."""
+    if not hasattr(llm, "bind_tools"):  # test doubles
+        return llm.with_structured_output(model)
+    from langchain_core.output_parsers.openai_tools import PydanticToolsParser
+    return llm.bind_tools([model]) | PydanticToolsParser(tools=[model], first_tool_only=True)
 BAD_STATES = ("CrashLoop", "Error", "ImagePull", "ErrImage", "OOMKilled", "Pending", "CreateContainer")
 
 
@@ -65,7 +74,7 @@ def build_graph(tools: dict, llm, store: RunbookStore | None = None,
         if alert.get("source") == "jenkins":
             log = _text(await call("jenkins_console_log", job=alert["job"], build=int(alert["build"]), tail_lines=40))
             extra = f"\nJenkins console tail:\n{log}"
-        c = await llm.with_structured_output(Classification).ainvoke(
+        c = await structured(llm, Classification).ainvoke(
             f"Classify this production alert for a food-delivery microservice platform.\nAlert: {json.dumps(alert)}{extra}")
         return {"classification": c.model_dump(), "iterations": 0, "evidence": []}
 
@@ -107,14 +116,14 @@ def build_graph(tools: dict, llm, store: RunbookStore | None = None,
 
     # ---------- analyze / reflect / investigate ----------
     async def analyze(state: IncidentState):
-        d = await llm.with_structured_output(Diagnosis).ainvoke(
+        d = await structured(llm, Diagnosis).ainvoke(
             "You are an on-call SRE. Find the root cause from the evidence only. If evidence is "
             "insufficient say confidence low and category unknown. Use runbook_search hits as guidance.\n\n"
             f"Alert: {json.dumps(state['alert'])}\n\nEvidence:\n{_digest(state['evidence'])}")
         return {"diagnosis": d.model_dump()}
 
     async def reflect(state: IncidentState):
-        c = await llm.with_structured_output(Critique).ainvoke(
+        c = await structured(llm, Critique).ainvoke(
             "Critique this diagnosis like a skeptical reviewer. Is every claim supported by the evidence? "
             "Would a different cause explain the same facts? Do not demand more evidence than needed.\n\n"
             f"Diagnosis: {json.dumps(state['diagnosis'])}\n\nEvidence:\n{_digest(state['evidence'])}")
@@ -137,17 +146,21 @@ def build_graph(tools: dict, llm, store: RunbookStore | None = None,
 
         agent = create_agent(llm, [*tools.values(), runbook_search],
                              system_prompt="You are an SRE investigator. Use the read-only tools to answer the question. "
-                                           "Be brief, quote exact evidence, never guess.")
+                                           "Make at most 4 tool calls, then answer. Be brief, quote exact evidence, never guess.")
         q = state["critique"]["investigate"] or state["critique"]["gaps"]
-        res = await agent.ainvoke({"messages": [("user", f"Alert: {json.dumps(state['alert'])}\nQuestion: {q}")]},
-                                  {"recursion_limit": 14})
-        return {"evidence": [{"source": "investigator", "args": {"question": q}, "output": _text(res["messages"][-1].content)}],
+        try:
+            res = await agent.ainvoke({"messages": [("user", f"Alert: {json.dumps(state['alert'])}\nQuestion: {q}")]},
+                                      {"recursion_limit": 16})
+            answer = _text(res["messages"][-1].content) or "investigator returned no answer"
+        except Exception as e:  # step limit / tool or model error: keep going with the evidence we already have
+            answer = f"investigator stopped early ({type(e).__name__}); no extra evidence collected"
+        return {"evidence": [{"source": "investigator", "args": {"question": q}, "output": answer}],
                 "iterations": state["iterations"] + 1}
 
     # ---------- propose (LLM) + deterministic guardrails ----------
     async def propose(state: IncidentState):
         d, alert = state["diagnosis"], state["alert"]
-        p = await llm.with_structured_output(Proposal).ainvoke(
+        p = await structured(llm, Proposal).ainvoke(
             "Propose ONE fix following the runbooks. Actions: rollback_deployment (undo last rollout), "
             "restart_deployment (only for transient crashes of a healthy config), retrigger_jenkins "
             "(only transient CI failures), or none (a human must fix it; give manual_steps).\n\n"

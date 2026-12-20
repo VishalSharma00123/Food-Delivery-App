@@ -32,7 +32,7 @@ def make_llm():
             "NVIDIA_API_KEY is missing. Set it in incident-agent/.env "
             "(get a key at https://build.nvidia.com)."
         )
-    model = os.getenv("AGENT_MODEL", "meta/llama-3.3-70b-instruct").strip()
+    model = os.getenv("AGENT_MODEL", "nvidia/nemotron-3.5-lightning-30b-a3b").strip()
     return ChatNVIDIA(
         model=model,
         api_key=api_key,

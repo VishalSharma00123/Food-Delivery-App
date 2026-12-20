@@ -20,15 +20,17 @@ class RunbookStore:
         self.bm25 = BM25Okapi([_tok(t) for _, t in self.docs])
         self.vs = None
         api_key = os.getenv("NVIDIA_API_KEY", "").strip()
-        if use_vectors if use_vectors is not None else bool(api_key):
-            from langchain_core.vectorstores import InMemoryVectorStore
-            from langchain_nvidia_ai_endpoints import NVIDIAEmbeddings
-            emb = NVIDIAEmbeddings(
-                model=os.getenv("EMBED_MODEL", "nvidia/nv-embedqa-e5-v5"),
-                api_key=api_key or None,
-            )
-            self.vs = InMemoryVectorStore.from_texts([t for _, t in self.docs], emb,
-                                                     metadatas=[{"source": n} for n, _ in self.docs])
+        model = os.getenv("EMBED_MODEL", "").strip()  # opt-in: NVIDIA retires hosted embedding models often
+        if use_vectors if use_vectors is not None else bool(api_key and model):
+            try:
+                from langchain_core.vectorstores import InMemoryVectorStore
+                from langchain_nvidia_ai_endpoints import NVIDIAEmbeddings
+                emb = NVIDIAEmbeddings(model=model, api_key=api_key or None)
+                self.vs = InMemoryVectorStore.from_texts([t for _, t in self.docs], emb,
+                                                         metadatas=[{"source": n} for n, _ in self.docs])
+            except Exception as e:  # dead/unavailable model must not break the agent: use keyword search
+                print(f"[rag] embeddings unavailable ({str(e).splitlines()[0][:100]}); using BM25 keyword search")
+                self.vs = None
 
     def search(self, query: str, k: int = 3) -> list[dict]:
         if self.vs:
