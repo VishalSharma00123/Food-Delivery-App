@@ -36,6 +36,10 @@ spec:
           volumeMounts:
             - name: zookeeper-data
               mountPath: /var/lib/zookeeper/data
+            # transaction log must persist too, otherwise a restart loses /cluster/id and Kafka gets InconsistentClusterId
+            - name: zookeeper-data
+              mountPath: /var/lib/zookeeper/log
+              subPath: log
       volumes:
         - name: zookeeper-data
           persistentVolumeClaim:

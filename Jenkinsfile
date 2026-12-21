@@ -22,7 +22,8 @@ pipeline {
             dir=$s; [ "$s" = "restaurant-service" ] && dir=restaurent-service   # folder is misspelled
             case $s in
               # these two Dockerfiles expect their own folder as build context
-              api-gateway|auth-service) build $s food-delivery-backend/$dir/Dockerfile food-delivery-backend/$dir ;;
+              # REPRO (feature/exp): wrong build context on purpose -> '"/src": not found'. Correct context: food-delivery-backend/$dir
+              api-gateway|auth-service) build $s food-delivery-backend/$dir/Dockerfile food-delivery-backend ;;
               # the rest need food-delivery-backend/ (they copy common-rbac)
               *) build $s food-delivery-backend/$dir/Dockerfile food-delivery-backend ;;
             esac
